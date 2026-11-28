@@ -1,15 +1,12 @@
-import Image from "next/image";
 import { galleryConfig } from "@/config/gallery";
 import { siteConfig } from "@/config/site";
 import { Button } from "@/components/ui/Button";
 import { getGalleryPhotos } from "@/lib/site-content";
+import { GalleryMasonry } from "@/components/GalleryMasonry";
 
 function PlaceholderTile({ index }: { index: number }) {
-  const spans = ["col-span-1 row-span-1", "col-span-1 row-span-2", "col-span-1 row-span-1"];
   return (
-    <div
-      className={`${spans[index % spans.length]} flex min-h-[180px] items-end rounded-xl border border-dashed border-white/10 bg-white/[0.02] p-4`}
-    >
+    <div className="mb-4 flex min-h-[180px] break-inside-avoid items-end rounded-xl border border-dashed border-white/10 bg-white/[0.02] p-4">
       <p className="text-xs text-muted">Photo slot {index + 1}</p>
     </div>
   );
@@ -43,36 +40,9 @@ export async function Gallery() {
         </div>
 
         {hasPhotos ? (
-          <div className="grid auto-rows-[180px] grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-            {photos.map((photo, index) => (
-              <figure
-                key={photo.id}
-                className={`group relative min-h-[180px] overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card)] ${
-                  index % 5 === 0 ? "md:col-span-2 md:row-span-2" : ""
-                }`}
-              >
-                <Image
-                  src={photo.src}
-                  alt={photo.alt || "Community gallery photo"}
-                  fill
-                  unoptimized
-                  className="object-cover transition-transform duration-500 group-hover:scale-105"
-                  sizes="(max-width: 768px) 50vw, 25vw"
-                />
-                <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-navy-deep/90 to-transparent p-4 opacity-0 transition-opacity group-hover:opacity-100">
-                  {photo.photographer && (
-                    <p className="text-sm font-medium text-cream">{photo.photographer}</p>
-                  )}
-                  {photo.event && <p className="text-xs text-muted">{photo.event}</p>}
-                  {photo.caption && (
-                    <p className="mt-1 text-xs text-cream/70">{photo.caption}</p>
-                  )}
-                </figcaption>
-              </figure>
-            ))}
-          </div>
+          <GalleryMasonry photos={photos} />
         ) : (
-          <div className="grid auto-rows-[180px] grid-cols-2 gap-4 md:grid-cols-3">
+          <div className="columns-2 gap-4 md:columns-3">
             {Array.from({ length: 6 }).map((_, i) => (
               <PlaceholderTile key={i} index={i} />
             ))}
