@@ -38,7 +38,7 @@ Equipment inventory is seeded from [`scripts/seed-equipment.ts`](scripts/seed-eq
 
 Prerequisites:
 - DNS A records for `flashpointuiuc.com`, `www.flashpointuiuc.com`, and `rentals.flashpointuiuc.com` → your VPS IP
-- SSH access to `rack` (or set `REMOTE_HOST`)
+- SSH access to `rack2` (or set `REMOTE_HOST`)
 - `.env` on the VPS with database credentials, auth secrets, and email settings (see `env.example`)
 
 First-time domain setup (includes TLS for rentals subdomain):
