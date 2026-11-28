@@ -1,12 +1,83 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { GalleryPhotoPublic } from "@/lib/site-content";
 
+type SizedPhoto = GalleryPhotoPublic & { nw: number; nh: number };
+
+function columnCountForWidth(width: number) {
+  if (width < 600) return 1;
+  if (width < 900) return 2;
+  return 3;
+}
+
+/** Shortest-column masonry, matching piersonl.com gallery packing. */
+function packColumns(photos: SizedPhoto[], numCols: number): SizedPhoto[][] {
+  const cols: SizedPhoto[][] = Array.from({ length: numCols }, () => []);
+  const heights = Array(numCols).fill(0);
+
+  for (const photo of photos) {
+    const ratio = photo.nw > 0 ? photo.nh / photo.nw : 2 / 3;
+    let col = 0;
+    for (let c = 1; c < numCols; c++) {
+      if (heights[c] < heights[col]) col = c;
+    }
+    cols[col].push(photo);
+    heights[col] += ratio;
+  }
+
+  return cols;
+}
+
 export function GalleryMasonry({ photos }: { photos: GalleryPhotoPublic[] }) {
+  const [viewportWidth, setViewportWidth] = useState(1200);
+  const [sized, setSized] = useState<SizedPhoto[] | null>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const titleId = useId();
 
+  useEffect(() => {
+    const update = () => setViewportWidth(window.innerWidth);
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    Promise.all(
+      photos.map(
+        (photo) =>
+          new Promise<SizedPhoto>((resolve) => {
+            const img = new window.Image();
+            img.onload = () =>
+              resolve({
+                ...photo,
+                nw: img.naturalWidth || 3,
+                nh: img.naturalHeight || 2,
+              });
+            img.onerror = () => resolve({ ...photo, nw: 3, nh: 2 });
+            img.src = photo.src;
+          }),
+      ),
+    ).then((result) => {
+      if (!cancelled) setSized(result);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [photos]);
+
+  const numCols = columnCountForWidth(viewportWidth);
+  const columns = useMemo(() => {
+    const source =
+      sized ??
+      photos.map((photo) => ({ ...photo, nw: 3, nh: 2 }));
+    return packColumns(source, numCols);
+  }, [sized, photos, numCols]);
+
+  // Flat order for lightbox navigation = original photo order, not column order.
   const close = useCallback(() => setActiveIndex(null), []);
   const showPrev = useCallback(() => {
     setActiveIndex((i) => (i === null ? i : (i - 1 + photos.length) % photos.length));
@@ -34,34 +105,48 @@ export function GalleryMasonry({ photos }: { photos: GalleryPhotoPublic[] }) {
   }, [activeIndex, close, showPrev, showNext]);
 
   const active = activeIndex === null ? null : photos[activeIndex];
+  const indexById = useMemo(() => {
+    const map = new Map<string, number>();
+    photos.forEach((photo, i) => map.set(photo.id, i));
+    return map;
+  }, [photos]);
 
   return (
     <>
-      <div className="flex flex-wrap gap-4">
-        {photos.map((photo, index) => (
-          <figure
-            key={photo.id}
-            className="group relative min-w-0 flex-[1_1_240px] overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card)] sm:flex-[1_1_280px]"
-          >
-            <button
-              type="button"
-              className="block w-full cursor-zoom-in text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky"
-              onClick={() => setActiveIndex(index)}
-              aria-label={`View ${photo.alt || "gallery photo"} fullscreen`}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={photo.src}
-                alt={photo.alt || "Community gallery photo"}
-                className="block h-auto w-full transition-transform duration-500 group-hover:scale-[1.02]"
-                loading="lazy"
-              />
-            </button>
-            <PhotoCaption photo={photo} />
-          </figure>
+      <div className="flex items-start gap-4 md:gap-5">
+        {columns.map((col, colIndex) => (
+          <div key={colIndex} className="flex min-w-0 flex-1 flex-col gap-4 md:gap-5">
+            {col.map((photo) => {
+              const index = indexById.get(photo.id) ?? 0;
+              return (
+                <figure
+                  key={photo.id}
+                  className="group relative overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card)]"
+                >
+                  <button
+                    type="button"
+                    className="block w-full cursor-zoom-in text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky"
+                    onClick={() => setActiveIndex(index)}
+                    aria-label={`View ${photo.alt || "gallery photo"} fullscreen`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={photo.src}
+                      alt={photo.alt || "Community gallery photo"}
+                      width={photo.nw}
+                      height={photo.nh}
+                      className="block h-auto w-full transition-transform duration-500 group-hover:scale-[1.02]"
+                      style={{ aspectRatio: `${photo.nw} / ${photo.nh}` }}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </button>
+                  <PhotoCaption photo={photo} />
+                </figure>
+              );
+            })}
+          </div>
         ))}
-        {/* Absorb leftover space on the last row so tiles still fill the width. */}
-        <span className="pointer-events-none invisible min-w-0 flex-[999_1_240px] sm:flex-[999_1_280px]" aria-hidden />
       </div>
 
       {active && activeIndex !== null ? (
@@ -90,7 +175,7 @@ export function GalleryMasonry({ photos }: { photos: GalleryPhotoPublic[] }) {
             <>
               <button
                 type="button"
-                className="absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/15 bg-white/5 px-3 py-2 text-cream hover:bg-white/10 md:left-6"
+                className="absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/15 bg-white/5 px-3 py-2 text-lg leading-none text-cream hover:bg-white/10 md:left-6"
                 onClick={(e) => {
                   e.stopPropagation();
                   showPrev();
@@ -101,7 +186,7 @@ export function GalleryMasonry({ photos }: { photos: GalleryPhotoPublic[] }) {
               </button>
               <button
                 type="button"
-                className="absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/15 bg-white/5 px-3 py-2 text-cream hover:bg-white/10 md:right-6"
+                className="absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/15 bg-white/5 px-3 py-2 text-lg leading-none text-cream hover:bg-white/10 md:right-6"
                 onClick={(e) => {
                   e.stopPropagation();
                   showNext();
