@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getSession } from "@/lib/auth-server";
 import { NavLink } from "@/components/nav-link";
 import { SignOutButton } from "@/components/sign-out-button";
+import { siteConfig } from "@/config/site";
 
 export async function SiteNav() {
   const session = await getSession();
@@ -38,6 +39,14 @@ export async function SiteNav() {
             </Link>
           </>
         )}
+        <a
+          href={siteConfig.links.reportBug}
+          className="btn btn-ghost report-bug-btn"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Report a bug
+        </a>
       </div>
     </nav>
   );

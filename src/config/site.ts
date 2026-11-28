@@ -15,6 +15,8 @@ export const siteConfig = {
     discord: "https://discord.com/invite/WZ2EVgK485",
     instagram: "https://www.instagram.com/flashpointuiuc/",
     linktree: "https://linktr.ee/flashpointuiuc",
+    reportBug:
+      "https://github.com/PiersonLip/flashpointuiucWebsite/issues/new?labels=bug&template=bug_report.md&title=Rentals%20bug%3A%20",
   },
 
   dues: {
