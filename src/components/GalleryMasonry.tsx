@@ -1,171 +1,148 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import type { GalleryPhotoPublic } from "@/lib/site-content";
 
-const GAP = 16;
-const TARGET_ROW_HEIGHT = 240;
-
-type SizedPhoto = GalleryPhotoPublic & { nw: number; nh: number };
-
-type LaidOutItem = SizedPhoto & { displayWidth: number };
-
-type LaidOutRow = {
-  height: number;
-  items: LaidOutItem[];
-};
-
-function packRows(photos: SizedPhoto[], containerWidth: number): LaidOutRow[] {
-  if (containerWidth <= 0 || photos.length === 0) return [];
-
-  const rows: LaidOutRow[] = [];
-  let i = 0;
-
-  while (i < photos.length) {
-    const rowPhotos: SizedPhoto[] = [];
-    let aspectSum = 0;
-
-    while (i < photos.length) {
-      const photo = photos[i];
-      const aspect = photo.nw / photo.nh;
-      const nextAspectSum = aspectSum + aspect;
-      const gaps = rowPhotos.length * GAP;
-      const widthAtTarget = nextAspectSum * TARGET_ROW_HEIGHT + gaps;
-
-      if (rowPhotos.length > 0 && widthAtTarget > containerWidth) {
-        break;
-      }
-
-      rowPhotos.push(photo);
-      aspectSum = nextAspectSum;
-      i += 1;
-
-      // Single very wide image: take it alone and scale to width
-      if (rowPhotos.length === 1 && widthAtTarget >= containerWidth) {
-        break;
-      }
-    }
-
-    const gaps = Math.max(0, rowPhotos.length - 1) * GAP;
-    const isLastRow = i >= photos.length;
-    const naturalWidth = aspectSum * TARGET_ROW_HEIGHT + gaps;
-
-    // Last row: keep target height if it doesn't nearly fill; otherwise stretch.
-    const shouldStretch = !isLastRow || naturalWidth / containerWidth > 0.7;
-    const height = shouldStretch
-      ? (containerWidth - gaps) / aspectSum
-      : TARGET_ROW_HEIGHT;
-
-    rows.push({
-      height,
-      items: rowPhotos.map((photo) => ({
-        ...photo,
-        displayWidth: (photo.nw / photo.nh) * height,
-      })),
-    });
-  }
-
-  return rows;
-}
-
 export function GalleryMasonry({ photos }: { photos: GalleryPhotoPublic[] }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [containerWidth, setContainerWidth] = useState(0);
-  const [sized, setSized] = useState<SizedPhoto[] | null>(null);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const titleId = useId();
+
+  const close = useCallback(() => setActiveIndex(null), []);
+  const showPrev = useCallback(() => {
+    setActiveIndex((i) => (i === null ? i : (i - 1 + photos.length) % photos.length));
+  }, [photos.length]);
+  const showNext = useCallback(() => {
+    setActiveIndex((i) => (i === null ? i : (i + 1) % photos.length));
+  }, [photos.length]);
 
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
+    if (activeIndex === null) return;
 
-    const update = () => setContainerWidth(el.clientWidth);
-    update();
-
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    Promise.all(
-      photos.map(
-        (photo) =>
-          new Promise<SizedPhoto>((resolve) => {
-            const img = new window.Image();
-            img.onload = () =>
-              resolve({
-                ...photo,
-                nw: img.naturalWidth || 4,
-                nh: img.naturalHeight || 3,
-              });
-            img.onerror = () => resolve({ ...photo, nw: 4, nh: 3 });
-            img.src = photo.src;
-          }),
-      ),
-    ).then((result) => {
-      if (!cancelled) setSized(result);
-    });
-
-    return () => {
-      cancelled = true;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+      if (e.key === "ArrowLeft") showPrev();
+      if (e.key === "ArrowRight") showNext();
     };
-  }, [photos]);
 
-  const rows = useMemo(
-    () => (sized ? packRows(sized, containerWidth) : []),
-    [sized, containerWidth],
-  );
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [activeIndex, close, showPrev, showNext]);
+
+  const active = activeIndex === null ? null : photos[activeIndex];
 
   return (
-    <div ref={containerRef} className="w-full">
-      {!sized || containerWidth === 0 ? (
-        <div className="columns-2 gap-4 md:columns-3 lg:columns-4">
-          {photos.map((photo) => (
-            <figure
-              key={photo.id}
-              className="group relative mb-4 break-inside-avoid overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card)]"
+    <>
+      <div className="flex flex-wrap gap-4">
+        {photos.map((photo, index) => (
+          <figure
+            key={photo.id}
+            className="group relative min-w-0 flex-[1_1_240px] overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card)] sm:flex-[1_1_280px]"
+          >
+            <button
+              type="button"
+              className="block w-full cursor-zoom-in text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky"
+              onClick={() => setActiveIndex(index)}
+              aria-label={`View ${photo.alt || "gallery photo"} fullscreen`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={photo.src}
                 alt={photo.alt || "Community gallery photo"}
-                className="block h-auto w-full"
+                className="block h-auto w-full transition-transform duration-500 group-hover:scale-[1.02]"
                 loading="lazy"
               />
-              <PhotoCaption photo={photo} />
-            </figure>
-          ))}
+            </button>
+            <PhotoCaption photo={photo} />
+          </figure>
+        ))}
+        {/* Absorb leftover space on the last row so tiles still fill the width. */}
+        <span className="pointer-events-none invisible min-w-0 flex-[999_1_240px] sm:flex-[999_1_280px]" aria-hidden />
+      </div>
+
+      {active && activeIndex !== null ? (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-navy-deep/92 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          onClick={close}
+        >
+          <p id={titleId} className="sr-only">
+            {active.alt || "Community gallery photo"}
+            {active.photographer ? ` by ${active.photographer}` : ""}
+          </p>
+
+          <button
+            type="button"
+            className="absolute right-4 top-4 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-sm text-cream hover:bg-white/10"
+            onClick={close}
+            aria-label="Close fullscreen photo"
+          >
+            Close
+          </button>
+
+          {photos.length > 1 ? (
+            <>
+              <button
+                type="button"
+                className="absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/15 bg-white/5 px-3 py-2 text-cream hover:bg-white/10 md:left-6"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  showPrev();
+                }}
+                aria-label="Previous photo"
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                className="absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/15 bg-white/5 px-3 py-2 text-cream hover:bg-white/10 md:right-6"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  showNext();
+                }}
+                aria-label="Next photo"
+              >
+                ›
+              </button>
+            </>
+          ) : null}
+
+          <figure
+            className="flex max-h-full max-w-6xl flex-col items-center gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={active.src}
+              alt={active.alt || "Community gallery photo"}
+              className="max-h-[min(85vh,900px)] max-w-full object-contain"
+            />
+            {(active.photographer || active.event || active.caption) && (
+              <figcaption className="max-w-xl text-center text-sm text-cream/80">
+                {active.photographer && (
+                  <span className="font-medium text-cream">{active.photographer}</span>
+                )}
+                {active.event && (
+                  <span className="text-muted">
+                    {active.photographer ? " · " : ""}
+                    {active.event}
+                  </span>
+                )}
+                {active.caption && (
+                  <span className="mt-1 block text-cream/65">{active.caption}</span>
+                )}
+              </figcaption>
+            )}
+          </figure>
         </div>
-      ) : (
-        <div className="flex flex-col" style={{ gap: GAP }}>
-          {rows.map((row, rowIndex) => (
-            <div
-              key={rowIndex}
-              className="flex"
-              style={{ gap: GAP, height: row.height }}
-            >
-              {row.items.map((photo) => (
-                <figure
-                  key={photo.id}
-                  className="group relative overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card)]"
-                  style={{ width: photo.displayWidth, height: row.height }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={photo.src}
-                    alt={photo.alt || "Community gallery photo"}
-                    className="block h-full w-full transition-transform duration-500 group-hover:scale-105"
-                    loading="lazy"
-                  />
-                  <PhotoCaption photo={photo} />
-                </figure>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+      ) : null}
+    </>
   );
 }
 
@@ -173,7 +150,7 @@ function PhotoCaption({ photo }: { photo: GalleryPhotoPublic }) {
   if (!photo.photographer && !photo.event && !photo.caption) return null;
 
   return (
-    <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-navy-deep/90 to-transparent p-4 opacity-0 transition-opacity group-hover:opacity-100">
+    <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-navy-deep/90 to-transparent p-4 opacity-0 transition-opacity group-hover:opacity-100">
       {photo.photographer && (
         <p className="text-sm font-medium text-cream">{photo.photographer}</p>
       )}

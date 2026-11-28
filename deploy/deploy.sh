@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-REMOTE_HOST="${REMOTE_HOST:-rack}"
+REMOTE_HOST="${REMOTE_HOST:-rack2}"
 REMOTE_DIR="${REMOTE_DIR:-/var/www/flashpoint}"
 
 cd "$ROOT"

@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-REMOTE_HOST="${REMOTE_HOST:-rack}"
+REMOTE_HOST="${REMOTE_HOST:-rack2}"
 SITE_NAME="flashpointuiuc.com"
 
 chmod +x "$ROOT/deploy/setup-domain.sh"
